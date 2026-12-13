@@ -6,12 +6,12 @@
 <title>Kelime Zinciri — Günlük kelime bulmacası</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,800;1,9..144,600;1,9..144,800&family=IBM+Plex+Mono:wght@600;700&family=Instrument+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 
 
-<meta name="description" content="Kullanıcıya başlangıç (örn. &quot;KAPI&quot;) ve hedef (örn. &quot;KULP&quot;) kelimesi verilir. Her hamlede sadece 1 harf değiştirerek geçerli Türkçe kelimeler üretmesi gerekir. BFS algoritması ile minimum hamle sayısı arka planda hesaplanır, kullanıcı skorunu optimumla karşılaştırır.">
-<meta name="theme-color" content="#2E86AB">
+<meta name="description" content="Her gün yeni bir kelime bulmacası: başlangıç kelimesinden hedefe her hamlede tek harf değiştirerek ulaş, en kısa yolu yakala.">
+<meta name="theme-color" content="#F4ECDD">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -24,6 +24,7 @@
 <meta name="twitter:image" content="https://tassamet47.github.io/kelime-zinciri/og-image.png">
 </head>
 <body>
+<div id="intro" aria-hidden="true"><div class="irow" id="iRow"></div><p class="ttl">Her gün yeni bir zincir</p></div>
 <a class="skip" href="#main">İçeriğe geç</a>
 <header class="top">
   <div class="top-in">
@@ -146,5 +147,6 @@
 <script src="data.js"></script>
 <script src="app.js"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+<script>/* Ziyaret sayacı: Her Gün 1 Proje ana sayfasındaki "En çok ziyaret edilenler" için. Cihaz başına günde 1 kez sayılır. */(function(){try{var k='kelime-zinciri',d=new Date().toISOString().slice(0,10),m='hg1v:'+k;if(localStorage.getItem(m)===d)return;localStorage.setItem(m,d);fetch('https://abacus.jasoncameron.dev/hit/hergun1proje/'+k,{keepalive:true}).catch(function(){})}catch(e){}})();</script>
 </body>
 </html>
