@@ -182,3 +182,5 @@ button.t{cursor:pointer}
   *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition:none!important}
   #intro{display:none}
 }
+
+.brand-img{width:30px;height:30px;border-radius:9px;flex:0 0 auto;display:block}
