@@ -1,0 +1,311 @@
+(function(){
+'use strict';
+var D=window.DATA,TR='tr-TR';
+var WORDS=D.words.split(' '),SET=new Set(WORDS);
+var PUZ=D.puzzles.split(' ').map(function(s){return s.split('-')});
+var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+var $=function(id){return document.getElementById(id)};
+var AL='ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ';
+
+/* ---- sözlük grafiği ---- */
+var buckets=new Map();
+WORDS.forEach(function(w){for(var i=0;i<w.length;i++){var k=w.length+w.slice(0,i)+'*'+w.slice(i+1);var a=buckets.get(k);if(!a)buckets.set(k,a=[]);a.push(w)}});
+function neighbors(w){var r=[];for(var i=0;i<w.length;i++){var a=buckets.get(w.length+w.slice(0,i)+'*'+w.slice(i+1))||[];for(var j=0;j<a.length;j++)if(a[j]!==w)r.push(a[j])}return r}
+function solve(a,b){
+  if(a===b)return [a];var par={};par[a]=null;var q=[a],h=0;
+  while(h<q.length){var x=q[h++];var n=neighbors(x);for(var i=0;i<n.length;i++){var y=n[i];if(!(y in par)){par[y]=x;if(y===b){var p=[y];while(par[p[0]]!==null)p.unshift(par[p[0]]);return p}q.push(y)}}}
+  return null;
+}
+
+/* ---- kayıt ---- */
+var KEY='kelime-zinciri-v1';
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&s.days)return s}catch(e){}return {days:{},stats:{solved:0,played:0,streak:0,best:0,perfect:0,last:''}}}
+var S=load();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+/* ---- tarih ---- */
+function pad(n){return (n<10?'0':'')+n}
+function keyOf(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function parseKey(k){var p=k.split('-');return new Date(+p[0],+p[1]-1,+p[2])}
+function dayIdx(k){var p=k.split('-'),e=D.epoch.split('-');return Math.round((Date.UTC(+p[0],+p[1]-1,+p[2])-Date.UTC(+e[0],+e[1]-1,+e[2]))/864e5)}
+function puzzleFor(k){var i=dayIdx(k),n=PUZ.length;var p=PUZ[((i%n)+n)%n];return (Math.floor(i/n)%2)?[p[1],p[0]]:[p[0],p[1]]}
+var MONTHS=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+function dateLabel(k){var d=parseKey(k);return d.getDate()+' '+MONTHS[d.getMonth()]}
+var TODAY=keyOf(new Date());
+
+/* ---- yardımcılar ---- */
+function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+function up(s){return s.toLocaleUpperCase(TR)}
+function plural(n){return n+' hamle'}
+function diffIdx(a,b){for(var i=0;i<a.length;i++)if(a[i]!==b[i])return i;return -1}
+
+/* ---- görünüm ---- */
+var view='home';
+function show(v){
+  view=v;['home','game','result','stats'].forEach(function(x){$('v-'+x).hidden=(x!==v)});
+  var tabv=v==='game'||v==='result'?null:v;
+  document.querySelectorAll('.tab').forEach(function(t){var on=t.dataset.view===(tabv==='home'?'home':tabv);t.classList.toggle('on',on);if(on)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
+  $('tabs').hidden=(v==='game');
+  window.scrollTo(0,0);
+}
+
+/* ---- karşılama ---- */
+var heroTimer=null;
+function wordTiles(w,cls,start){var d=el('div','hw '+(cls||''));d.style.setProperty('--n',w.length);for(var i=0;i<w.length;i++){var t=el('span','t',w[i]);t.style.setProperty('--i',start+i);d.appendChild(t)}return d}
+function renderHero(p){
+  var h=$('heroWords');h.innerHTML='';var n=Math.max(p[0].length,p[1].length);h.style.setProperty('--n',n);
+  h.setAttribute('aria-label',p[0]+' → '+p[1]);
+  h.appendChild(wordTiles(p[0],'',0));var ar=el('span','arrow','→');ar.style.setProperty('--n',p[0].length);h.appendChild(ar);h.appendChild(wordTiles(p[1],'tg',p[0].length));
+  var path=solve(p[0],p[1]);var opt=path?path.length-1:0;
+  clearInterval(heroTimer);var c=$('optCount');
+  if(reduce){c.textContent=opt;return}
+  var v=opt+9;c.textContent=v;
+  setTimeout(function(){heroTimer=setInterval(function(){v--;c.textContent=v;if(v<=opt)clearInterval(heroTimer)},85)},450);
+}
+function renderHome(){
+  var p=puzzleFor(TODAY);$('dayLabel').textContent='Bugünün zinciri · '+dateLabel(TODAY);
+  renderHero(p);
+  var d=S.days[TODAY],b=$('btnStart');
+  if(d&&d.done){b.textContent='Sonucu gör';$('homeNote').textContent='Bugünkü zinciri tamamladın. Yeni zincir gece yarısı açılır.'}
+  else if(d&&d.chain&&d.chain.length>1){b.textContent='Devam et · '+(d.chain.length-1)+' hamle';$('homeNote').textContent='Yarım kalan zincirin seni bekliyor.'}
+  else{b.textContent='Başla';$('homeNote').textContent='Kayıt yok, reklam yok. İlerlemen yalnızca bu cihazda saklanır.'}
+  var c=$('homeChips');c.innerHTML='';
+  c.appendChild(el('span','chip','🔥 Seri: '+S.stats.streak+' gün'));
+  c.appendChild(el('span','chip','✅ Çözülen: '+S.stats.solved));
+  if(S.stats.perfect)c.appendChild(el('span','chip','⭐ Kusursuz: '+S.stats.perfect));
+  renderChallenge();
+}
+var CH=null;
+function parseHash(){
+  var m=/[#&]m=([^&]+)/.exec(location.hash);if(!m)return null;
+  var w;try{w=decodeURIComponent(m[1]).split('-')}catch(e){return null}
+  if(w.length!==2)return null;w=w.map(up);if(!SET.has(w[0])||!SET.has(w[1])||w[0]===w[1]||w[0].length!==w[1].length)return null;
+  if(!solve(w[0],w[1]))return null;var s=/[#&]s=(\d+)/.exec(location.hash);return {p:w,score:s?+s[1]:null};
+}
+function renderChallenge(){
+  var b=$('challengeBanner');CH=parseHash();if(!CH){b.hidden=true;return}
+  b.hidden=false;b.innerHTML='';
+  b.appendChild(el('div','',(CH.score?'Bir arkadaşın '+CH.p[0]+' → '+CH.p[1]+' zincirini '+plural(CH.score)+'de çözdü. Sen kaç hamlede çözersin?':'Bir arkadaşın sana meydan okudu: '+CH.p[0]+' → '+CH.p[1]+'. Hızlı çözebilir misin?')));
+  var bt=el('button','','Meydan okumayı kabul et');bt.type='button';bt.onclick=function(){startGame('challenge',CH.p,CH.score)};b.appendChild(bt);
+}
+
+/* ---- oyun durumu ---- */
+var G=null,draft='',sel=0,hintPos=-1,revT=0;
+function startGame(mode,p,friend){
+  var path=solve(p[0],p[1]);
+  G={mode:mode,start:p[0],target:p[1],path:path,opt:path.length-1,chain:[p[0]],hints:0,done:false,gave:false,friend:friend||null};
+  if(mode==='daily'){var d=S.days[TODAY];if(d&&d.chain&&d.chain[0]===p[0]){G.chain=d.chain.slice();G.hints=d.hints||0;if(d.done){G.done=true;G.gave=!!d.gave;showResult();return}}}
+  clearTimeout(revT);draft=G.chain[G.chain.length-1];sel=0;hintPos=-1;
+  $('modeLabel').textContent=mode==='daily'?'Günlük · '+dateLabel(TODAY):mode==='free'?'Serbest oyun':'Meydan okuma';
+  $('msg').textContent='';$('msg').className='msg';
+  show('game');renderGame();
+  setMsg('Bir harfe dokun, yeni harfi seç: doğruysa hemen eklenir.','');
+}
+function last(){return G.chain[G.chain.length-1]}
+function setMsg(t,c){var m=$('msg');m.textContent=t;m.className='msg'+(c?' '+c:'')}
+function renderGame(bad,isNew){
+  var lad=$('ladder'),n=G.start.length;lad.innerHTML='';lad.style.setProperty('--n',n);
+  $('sMoves').textContent=G.chain.length-1;$('sOpt').textContent=G.opt;$('sHints').textContent=G.hints;
+  function row(word,cls,no,prev){
+    var r=el('div','lrow '+cls);var ci=prev?diffIdx(prev,word):-1;
+    r.appendChild(el('span','no',no));
+    for(var i=0;i<n;i++){var t=el('span','t',word[i]);t.style.setProperty('--i',i);if(i===ci)t.classList.add('ch');r.appendChild(t)}
+    return r}
+  function link(c,dash){var l=el('div','link'+(dash?' dash':''));l.style.setProperty('--c',c);return l}
+  var rs=row(G.start,'done','▶',null);lad.appendChild(rs);
+  for(var k=1;k<G.chain.length;k++){
+    lad.appendChild(link(diffIdx(G.chain[k-1],G.chain[k])));
+    lad.appendChild(row(G.chain[k],'done'+(isNew&&k===G.chain.length-1?' new':''),String(k),G.chain[k-1]));
+  }
+  if(!G.done){
+    lad.appendChild(link(sel));
+    var base=last(),r=el('div','lrow draft'+(bad?' bad':''));r.appendChild(el('span','no',String(G.chain.length)));
+    for(var i=0;i<n;i++){
+      var t=el('button','t',draft[i]);t.type='button';t.id='dt'+i;t.setAttribute('aria-label',(i+1)+'. harf: '+draft[i]+(i===sel?', seçili':''));
+      if(i===sel)t.classList.add('sel');if(draft[i]!==base[i])t.classList.add('chg');if(draft[i]===G.target[i])t.classList.add('hit');if(i===hintPos)t.classList.add('hintp');
+      (function(ix){t.onclick=function(){sel=ix;renderGame();markKeys()}})(i);r.appendChild(t)}
+    lad.appendChild(r);lad.appendChild(link(0,true));
+  }
+  var tr=el('div','lrow tg');tr.appendChild(el('span','no','⚑'));
+  for(var j=0;j<n;j++)tr.appendChild(el('span','t',G.target[j]));
+  lad.appendChild(tr);
+  $('btnUndo').disabled=G.chain.length<2||G.done;$('btnHint').disabled=G.done;
+  if(!isNew&&!bad&&false){}
+  var d=lad.querySelector('.draft');if(d&&isNew)d.scrollIntoView({block:'center',behavior:reduce?'auto':'smooth'});
+  markKeys();
+}
+function markKeys(){document.querySelectorAll('.key[data-k]').forEach(function(k){k.classList.toggle('cur',!!G&&!G.done&&k.dataset.k===draft[sel])})}
+
+function typeLetter(ch){
+  if(!G||G.done)return;var base=last();hintPos=-1;
+  clearTimeout(revT);
+  if(ch===base[sel]){draft=base;setMsg('Bu harf zaten orada, farklı bir harf seç.','err');renderGame();return}
+  var a=base.split('');a[sel]=ch;draft=a.join('');
+  submit();
+}
+function resetDraft(){if(!G||G.done)return;draft=last();hintPos=-1;setMsg('','');renderGame()}
+function submit(){
+  if(!G||G.done)return;var base=last();
+  if(draft===base){fail('Önce bir harfi değiştir.');return}
+  if(!SET.has(draft)){fail('“'+draft+'” sözlükte yok.');return}
+  if(G.chain.indexOf(draft)>=0){fail('“'+draft+'” zincirde zaten var.');return}
+  clearTimeout(revT);
+  G.chain.push(draft);hintPos=-1;
+  if(draft===G.target){finish(true);return}
+  persist();setMsg('✓ '+draft+' eklendi.','good');renderGame(false,true);
+}
+function fail(t){setMsg(t,'err');renderGame(true);clearTimeout(revT);var g=G;revT=setTimeout(function(){if(G===g&&!G.done){draft=last();renderGame()}},520);if(navigator.vibrate)try{navigator.vibrate(60)}catch(e){}}
+function persist(){if(G.mode==='daily'){S.days[TODAY]={chain:G.chain.slice(),hints:G.hints,done:G.done,gave:G.gave,opt:G.opt,start:G.start,target:G.target};save()}}
+function undo(){if(!G||G.done||G.chain.length<2)return;G.chain.pop();draft=last();hintPos=-1;persist();setMsg('Son hamle geri alındı.','');renderGame()}
+function hint(){
+  if(!G||G.done)return;var p=solve(last(),G.target);
+  if(!p){setMsg('Bu kelimeden hedefe yol yok. Bir hamleyi geri al.','err');return}
+  var nx=p[1],i=diffIdx(last(),nx);G.hints++;sel=i;hintPos=i;draft=last();persist();
+  setMsg('İpucu: '+(i+1)+'. harfi değiştir → '+nx[i],'tip');renderGame();
+}
+function giveUp(){
+  if(!G||G.done)return;if(!window.confirm('Pes edip çözümü görmek istiyor musun?'))return;
+  G.chain=G.path.slice();G.gave=true;finish(false);
+}
+function finish(win){
+  G.done=true;
+  if(G.mode==='daily'){
+    var st=S.stats;st.played++;
+    if(win&&!G.gave){st.solved++;var y=new Date(parseKey(TODAY));y.setDate(y.getDate()-1);st.streak=(st.last===keyOf(y))?st.streak+1:1;st.last=TODAY;if(st.streak>st.best)st.best=st.streak;if(G.chain.length-1===G.opt)st.perfect++}
+    else st.streak=0;
+    persist();
+  }
+  showResult();
+}
+
+/* ---- sonuç ---- */
+function rating(extra){return extra===0?'Kusursuz zincir!':extra<=1?'Harika gidiyorsun!':extra<=3?'Güzel zincir!':'Zincir tamam!'}
+function squares(){var m=G.chain.length-1,s='';for(var i=0;i<m;i++)s+=i<G.opt?'🟦':'🟧';return s}
+function showResult(){
+  var m=G.chain.length-1,win=!G.gave,extra=m-G.opt;
+  $('rEyebrow').textContent=(G.mode==='daily'?'Günlük · '+dateLabel(TODAY):G.mode==='free'?'Serbest oyun':'Meydan okuma');
+  $('rTitle').textContent=win?rating(extra):'Çözüm gösterildi';
+  var w=$('rWords');w.innerHTML='';w.style.setProperty('--n',G.start.length);w.appendChild(wordTiles(G.start,'',0));var ar=el('span','arrow','→');ar.style.setProperty('--n',0);w.appendChild(ar);w.appendChild(wordTiles(G.target,'tg',0));
+  $('rBest').textContent=plural(G.opt);$('rMine').textContent=win?plural(m):'—';
+  var c=$('rChain');c.innerHTML='';
+  G.chain.forEach(function(x,i){if(i)c.appendChild(el('span','','→'));c.appendChild(el('span','w'+(i===0?' s':i===G.chain.length-1?' e':''),x))});
+  $('rSquares').textContent=win?squares():'';
+  var meta=[];if(G.hints)meta.push('💡 '+G.hints+' ipucu');
+  if(win&&G.friend)meta.push(m<G.friend?'Arkadaşını geçtin! ('+plural(G.friend)+')':m===G.friend?'Arkadaşınla berabere ('+plural(G.friend)+')':'Arkadaşın '+plural(G.friend)+'de çözmüştü');
+  if(win&&extra===0)meta.push('Optimumu yakaladın ⭐');
+  $('rMeta').textContent=meta.join(' · ');
+  $('shareFb').hidden=true;
+  $('btnShare').textContent=win?'Meydan oku & paylaş':'Zinciri paylaş';
+  $('nextIn').textContent=G.mode==='daily'?'Yeni günlük zincir gece yarısı açılır.':'';
+  show('result');
+  if(win&&!G.reloaded)confetti(extra===0?160:90);
+}
+function shareUrl(){var b=location.href.split('#')[0];return b+'#m='+encodeURIComponent(G.start+'-'+G.target)+'&s='+(G.chain.length-1)}
+function shareText(){
+  var m=G.chain.length-1,t='🔗 Kelime Zinciri'+(G.mode==='daily'?' · '+dateLabel(TODAY):'')+'\n'+G.start+' → '+G.target+'\n';
+  t+=G.gave?'Çözemedim, en iyi yol '+plural(G.opt)+'.\n':plural(m)+' (en iyi: '+G.opt+')'+(G.hints?' · 💡'+G.hints:'')+'\n'+squares()+'\n';
+  return t+'Benden hızlı çözdün mü?\n'+shareUrl();
+}
+function copyText(t){
+  if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(t);
+  return new Promise(function(res,rej){try{var a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();var ok=document.execCommand('copy');a.remove();ok?res():rej()}catch(e){rej(e)}});
+}
+function shareFallback(t){
+  var done=function(msg){$('shareMsg').textContent=msg;$('waLink').href='https://wa.me/?text='+encodeURIComponent(t);$('shareFb').hidden=false};
+  copyText(t).then(function(){done('Panoya kopyalandı.')},function(){done('Kopyalanamadı, WhatsApp ile gönderebilirsin.')});
+}
+function doShare(){
+  var t=shareText();
+  if(navigator.share){navigator.share({title:'Kelime Zinciri',text:t}).catch(function(e){if(!e||e.name!=='AbortError')shareFallback(t)})}
+  else shareFallback(t);
+}
+
+/* ---- paylaşım kartı (PNG) ---- */
+function drawCard(){
+  var W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;var x=cv.getContext('2d');
+  var g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#134b66');g.addColorStop(.6,'#0b2c3c');g.addColorStop(1,'#07202c');x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.textAlign='center';x.fillStyle='#5bc0e6';x.font='700 38px "Bricolage Grotesque",sans-serif';x.fillText('KELİME ZİNCİRİ'+(G.mode==='daily'?' · '+dateLabel(TODAY).toLocaleUpperCase(TR):''),W/2,110);
+  var m=G.chain.length-1,n=G.start.length,ts=Math.min(96,(W-160)/(n*2)-14);
+  function tiles(w,cx,col){var tw=n*(ts+10)-10,x0=cx-tw/2;for(var i=0;i<n;i++){var xx=x0+i*(ts+10);x.fillStyle='#14425a';rr(x,xx,200,ts,ts*.9,14);x.fill();x.lineWidth=4;x.strokeStyle=col;x.stroke();x.fillStyle=col==='#ffb54a'?'#ffe2b0':'#eaf6fb';x.font='800 '+Math.round(ts*.55)+'px "JetBrains Mono",monospace';x.textBaseline='middle';x.fillText(w[i],xx+ts/2,200+ts*.46)}}
+  tiles(G.start,W/2-(n*(ts+10))/2-40,'#5bc0e6');x.fillStyle='#ffb54a';x.font='800 56px "JetBrains Mono",monospace';x.fillText('→',W/2,200+ts*.46);tiles(G.target,W/2+(n*(ts+10))/2+40,'#ffb54a');
+  x.textBaseline='alphabetic';x.fillStyle='#eaf6fb';x.font='800 84px "Bricolage Grotesque",sans-serif';
+  x.fillText(G.gave?'Çözüm gösterildi':(m===G.opt?'Kusursuz zincir!':plural(m)+' ile bitti'),W/2,470);
+  x.font='700 46px "JetBrains Mono",monospace';x.fillStyle='#a3bfce';x.fillText('En iyi: '+plural(G.opt)+(G.gave?'':'  ·  Sen: '+plural(m)),W/2,545);
+  // zincir
+  var ws=G.chain,cy=620,rowH=Math.min(70,(H-760)/ws.length),tw=44;
+  ws.forEach(function(w,i){var y=cy+i*rowH;x.fillStyle=i===0?'#5bc0e6':i===ws.length-1?'#ffb54a':'#eaf6fb';x.font='800 '+Math.min(48,rowH*.72)+'px "JetBrains Mono",monospace';x.fillText(w,W/2,y+rowH*.6);
+    if(i){x.strokeStyle='#2E86AB';x.lineWidth=4;var yy=y-rowH*.12;rr(x,W/2-10,yy-8,20,rowH*.3,8);x.stroke()}});
+  x.fillStyle='#a3bfce';x.font='600 34px "Bricolage Grotesque",sans-serif';x.fillText('Benden hızlı çözdün mü?',W/2,H-110);
+  x.fillStyle='#5bc0e6';x.font='700 30px "Bricolage Grotesque",sans-serif';x.fillText('Her Gün 1 Proje · hergun1site',W/2,H-60);
+  return cv;
+}
+function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+function saveCard(){
+  var go=function(){var cv=drawCard();cv.toBlob(function(b){
+    if(!b)return;var f;try{f=new File([b],'kelime-zinciri.png',{type:'image/png'})}catch(e){}
+    if(f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:'Kelime Zinciri',text:'Benden hızlı çözdün mü?\n'+shareUrl()}).catch(function(){})}
+    else{var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='kelime-zinciri.png';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},2000);$('shareMsg').textContent='Kart görseli indirildi.';$('shareFb').hidden=false;$('waLink').href='https://wa.me/?text='+encodeURIComponent(shareText())}
+  },'image/png')};
+  if(document.fonts&&document.fonts.load){Promise.all([document.fonts.load('800 40px "JetBrains Mono"'),document.fonts.load('800 40px "Bricolage Grotesque"')]).then(go,go)}else go();
+}
+
+/* ---- konfeti ---- */
+function confetti(n){
+  if(reduce)return;var cv=$('confetti'),c=cv.getContext('2d');cv.width=innerWidth;cv.height=innerHeight;
+  var cols=['#5bc0e6','#2E86AB','#ffb54a','#eaf6fb','#6fe3a5'],P=[];
+  for(var i=0;i<n;i++)P.push({x:innerWidth/2,y:innerHeight*.35,vx:(Math.random()-.5)*14,vy:-Math.random()*13-3,s:5+Math.random()*7,r:Math.random()*6,vr:(Math.random()-.5)*.4,c:cols[i%cols.length]});
+  var t0=performance.now();
+  (function f(t){var e=t-t0;c.clearRect(0,0,cv.width,cv.height);
+    P.forEach(function(p){p.vy+=.28;p.vx*=.99;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;c.save();c.translate(p.x,p.y);c.rotate(p.r);c.fillStyle=p.c;c.globalAlpha=Math.max(0,1-e/3200);c.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);c.restore()});
+    if(e<3200)requestAnimationFrame(f);else c.clearRect(0,0,cv.width,cv.height)})(t0);
+}
+
+/* ---- seri ---- */
+function renderStats(){
+  var s=S.stats;$('stStreak').textContent=s.streak;$('stBest').textContent=s.best;$('stSolved').textContent=s.solved;$('stPerfect').textContent=s.perfect;
+  var c=$('cal');c.innerHTML='';
+  for(var i=27;i>=0;i--){var d=new Date();d.setDate(d.getDate()-i);var k=keyOf(d),r=S.days[k],cl='';
+    if(r&&r.done)cl=r.gave?'l':(r.chain.length-1===r.opt?'p':'w');
+    var e=el('i',cl,String(d.getDate()));e.title=dateLabel(k);c.appendChild(e)}
+}
+
+/* ---- serbest ---- */
+var lastFree=-1;
+function freePlay(){
+  var i;do{i=Math.floor(Math.random()*PUZ.length)}while(i===lastFree&&PUZ.length>1);lastFree=i;
+  var p=PUZ[i].slice();if(Math.random()<.5)p.reverse();startGame('free',p);
+}
+
+/* ---- olaylar ---- */
+function openDaily(){startGame('daily',puzzleFor(TODAY))}
+$('btnStart').onclick=openDaily;
+$('btnFree').onclick=freePlay;
+$('btnBack').onclick=function(){if(G&&G.mode==='daily')persist();renderHome();show('home')};
+$('brand').onclick=function(e){e.preventDefault();renderHome();show('home')};
+$('btnHome').onclick=function(){renderHome();show('home')};
+$('btnAgain').onclick=freePlay;
+$('btnShare').onclick=doShare;
+$('btnCard').onclick=saveCard;
+$('btnHint').onclick=hint;$('btnUndo').onclick=undo;$('btnGive').onclick=giveUp;
+$('btnReset').onclick=function(){if(window.confirm('Tüm ilerleme ve istatistikler silinsin mi?')){try{localStorage.removeItem(KEY)}catch(e){}S=load();renderStats();renderHome()}};
+document.querySelectorAll('.tab').forEach(function(t){t.onclick=function(){var v=t.dataset.view;if(v==='home'){renderHome();show('home')}else if(v==='free')freePlay();else{renderStats();show('stats')}}});
+window.addEventListener('hashchange',function(){if(view==='home')renderChallenge()});
+
+/* klavye */
+var rows=['ERTYUIOPĞÜ','ASDFGHJKLŞİ','ZCVBNMÖÇ'];
+(function(){var kb=$('kb');rows.forEach(function(r,ri){var d=el('div','kr');
+  r.split('').forEach(function(ch){var b=el('button','key',ch);b.type='button';b.dataset.k=ch;b.setAttribute('aria-label','Harf '+ch);d.appendChild(b)});
+  kb.appendChild(d)})})();
+$('kb').addEventListener('click',function(e){var b=e.target.closest('.key');if(!b)return;if(b.dataset.act==='enter')submit();else if(b.dataset.act==='reset')resetDraft();else typeLetter(b.dataset.k)});
+document.addEventListener('keydown',function(e){
+  if(view!=='game'||!G||G.done||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='Enter'){if(document.activeElement&&document.activeElement.tagName==='BUTTON'&&document.activeElement.classList.contains('t')){}e.preventDefault();submit();return}
+  if(e.key==='Backspace'||e.key==='Escape'){e.preventDefault();resetDraft();return}
+  if(e.key==='ArrowLeft'){sel=(sel+G.start.length-1)%G.start.length;renderGame();return}
+  if(e.key==='ArrowRight'){sel=(sel+1)%G.start.length;renderGame();return}
+  if(e.key.length===1){var ch=e.key==='i'?'İ':e.key==='ı'?'I':up(e.key);if(AL.indexOf(ch)>=0){e.preventDefault();typeLetter(ch)}}
+});
+
+/* başlangıç */
+renderHome();show('home');
+})();
