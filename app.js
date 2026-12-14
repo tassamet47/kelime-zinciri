@@ -217,10 +217,14 @@ function shareFallback(t){
   var done=function(msg){$('shareMsg').textContent=msg;$('waLink').href='https://wa.me/?text='+encodeURIComponent(t);$('shareFb').hidden=false};
   copyText(t).then(function(){done('Panoya kopyalandı.')},function(){done('Kopyalanamadı, WhatsApp ile gönderebilirsin.')});
 }
+function cardBlob(){
+  var go=function(){return new Promise(function(r){drawCard().toBlob(r,'image/png')})};
+  if(document.fonts&&document.fonts.load)return Promise.all([document.fonts.load('700 40px "IBM Plex Mono"'),document.fonts.load('italic 800 40px "Fraunces"'),document.fonts.load('italic 600 40px "Fraunces"')]).then(go,go);
+  return go();
+}
 function doShare(){
-  var t=shareText();
-  if(navigator.share){navigator.share({title:'Kelime Zinciri',text:t}).catch(function(e){if(!e||e.name!=='AbortError')shareFallback(t)})}
-  else shareFallback(t);
+  var u=shareUrl();
+  HG1X.share({heading:'Zincirini paylaş',title:'Kelime Zinciri',text:shareText().replace(u,'').trim(),url:u,filename:'kelime-zinciri.png',image:cardBlob});
 }
 
 /* ---- paylaşım kartı (PNG) ---- */
@@ -243,14 +247,7 @@ function drawCard(){
   return cv;
 }
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
-function saveCard(){
-  var go=function(){var cv=drawCard();cv.toBlob(function(b){
-    if(!b)return;var f;try{f=new File([b],'kelime-zinciri.png',{type:'image/png'})}catch(e){}
-    if(f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:'Kelime Zinciri',text:'Benden hızlı çözdün mü?\n'+shareUrl()}).catch(function(){})}
-    else{var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='kelime-zinciri.png';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},2000);$('shareMsg').textContent='Kart görseli indirildi.';$('shareFb').hidden=false;$('waLink').href='https://wa.me/?text='+encodeURIComponent(shareText())}
-  },'image/png')};
-  if(document.fonts&&document.fonts.load){Promise.all([document.fonts.load('700 40px "IBM Plex Mono"'),document.fonts.load('italic 800 40px "Fraunces"'),document.fonts.load('italic 600 40px "Fraunces"')]).then(go,go)}else go();
-}
+function saveCard(){ doShare(); }
 
 /* ---- konfeti ---- */
 function confetti(n){
