@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,800;1,9..144,600;1,9..144,800&family=IBM+Plex+Mono:wght@600;700&family=Instrument+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 
 
 <meta name="description" content="Kelime merdiveni oyununu online oyna: her hamlede tek harf değiştir, hedef kelimeye en kısa yoldan ulaş. Her gün yeni Türkçe bulmaca, ücretsiz.">
@@ -61,6 +61,7 @@
         <button class="btn primary" id="btnStart" type="button">Başla</button>
         <button class="btn ghost" id="btnFree" type="button">Serbest oyun</button>
       </div>
+      <button class="btn ghost" id="btnOda" type="button" style="width:100%;margin-top:10px">Arkadaşınla yarış</button>
       <p class="mini" id="homeNote"></p>
       <div class="chips" id="homeChips"></div>
     </div>
@@ -86,6 +87,7 @@
       <div class="opt"><span>Optimum</span><b id="sOpt">0</b></div>
       <div><span>İpucu</span><b id="sHints">0</b></div>
     </div>
+    <div class="yaris" id="yaris" hidden></div>
     <div class="ladder" id="ladder"></div>
     <p class="msg" id="msg" role="alert" aria-live="assertive"></p>
     <div class="dock">
@@ -154,7 +156,7 @@
 
 <canvas id="confetti" aria-hidden="true"></canvas>
 <script src="data.js"></script>
-<script src="app.js?v=2"></script>
+<script src="oda.js?v=2"></script><script src="app.js?v=3"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 <script>/* Ziyaret sayacı: Her Gün 1 Proje ana sayfasındaki "En çok ziyaret edilenler" için. Cihaz başına günde 1 kez sayılır. */(function(){try{var k='kelime-zinciri',d=new Date().toISOString().slice(0,10),m='hg1v:'+k;if(localStorage.getItem(m)===d)return;localStorage.setItem(m,d);fetch('https://abacus.jasoncameron.dev/hit/hergun1proje/'+k,{keepalive:true}).catch(function(){})}catch(e){}})();</script>
 <!-- HAK:start (tools/seo.mjs üretir) -->

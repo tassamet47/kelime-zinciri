@@ -96,8 +96,9 @@ function startGame(mode,p,friend){
   G={mode:mode,start:p[0],target:p[1],path:path,opt:path.length-1,chain:[p[0]],hints:0,done:false,gave:false,friend:friend||null};
   if(mode==='daily'){var d=S.days[TODAY];if(d&&d.chain&&d.chain[0]===p[0]){G.chain=d.chain.slice();G.hints=d.hints||0;if(d.done){G.done=true;G.gave=!!d.gave;showResult();return}}}
   clearTimeout(revT);draft=G.chain[G.chain.length-1];sel=0;hintPos=-1;
-  $('modeLabel').textContent=mode==='daily'?'Günlük · '+dateLabel(TODAY):mode==='free'?'Serbest oyun':'Meydan okuma';
+  $('modeLabel').textContent=mode==='daily'?'Günlük · '+dateLabel(TODAY):mode==='free'?'Serbest oyun':mode==='oda'?'Yarış · '+OD.no+'. tur':'Meydan okuma';
   $('msg').textContent='';$('msg').className='msg';
+  $('btnHint').hidden=mode==='oda';$('btnGive').textContent=mode==='oda'?'Bu turu geçelim':'🏳 Pes et';$('btnGive').disabled=false;$('yaris').hidden=mode!=='oda';
   show('game');renderGame();
   setMsg('Bir harfe dokun, yeni harfi seç: doğruysa hemen eklenir.','');
 }
@@ -155,23 +156,23 @@ function submit(){
   clearTimeout(revT);
   G.chain.push(draft);hintPos=-1;
   if(draft===G.target){finish(true);return}
-  persist();setMsg('✓ '+draft+' eklendi.','good');renderGame(false,true);
+  persist();setMsg('✓ '+draft+' eklendi.','good');renderGame(false,true);odaAdim();
 }
 function fail(t){setMsg(t,'err');renderGame(true);clearTimeout(revT);var g=G;revT=setTimeout(function(){if(G===g&&!G.done){draft=last();renderGame()}},520);if(navigator.vibrate)try{navigator.vibrate(60)}catch(e){}}
 function persist(){if(G.mode==='daily'){S.days[TODAY]={chain:G.chain.slice(),hints:G.hints,done:G.done,gave:G.gave,opt:G.opt,start:G.start,target:G.target};save()}}
-function undo(){if(!G||G.done||G.chain.length<2)return;G.chain.pop();draft=last();hintPos=-1;persist();setMsg('Son hamle geri alındı.','');renderGame()}
+function undo(){if(!G||G.done||G.chain.length<2)return;G.chain.pop();draft=last();hintPos=-1;persist();setMsg('Son hamle geri alındı.','');renderGame();odaAdim()}
 function hint(){
-  if(!G||G.done)return;var p=solve(last(),G.target);
+  if(!G||G.done||G.mode==='oda')return;var p=solve(last(),G.target);
   if(!p){setMsg('Bu kelimeden hedefe yol yok. Bir hamleyi geri al.','err');return}
   var nx=p[1],i=diffIdx(last(),nx);G.hints++;sel=i;hintPos=i;draft=last();persist();
   setMsg('İpucu: '+(i+1)+'. harfi değiştir → '+nx[i],'tip');renderGame();
 }
 function giveUp(){
-  if(!G||G.done)return;if(!window.confirm('Pes edip çözümü görmek istiyor musun?'))return;
+  if(!G||G.done)return;if(G.mode==='oda'){odaGec();return}if(!window.confirm('Pes edip çözümü görmek istiyor musun?'))return;
   G.chain=G.path.slice();G.gave=true;finish(false);
 }
 function finish(win){
-  G.done=true;
+  G.done=true;if(G.mode==='oda'){renderGame();odaVardi();return}
   if(G.mode==='daily'){
     var st=S.stats;st.played++;
     if(win&&!G.gave){st.solved++;var y=new Date(parseKey(TODAY));y.setDate(y.getDate()-1);st.streak=(st.last===keyOf(y))?st.streak+1:1;st.last=TODAY;if(st.streak>st.best)st.best=st.streak;if(G.chain.length-1===G.opt)st.perfect++}
@@ -185,11 +186,12 @@ function finish(win){
 function rating(extra){return extra===0?'Kusursuz zincir!':extra<=1?'Harika gidiyorsun!':extra<=3?'Güzel zincir!':'Zincir tamam!'}
 function squares(){var m=G.chain.length-1,s='';for(var i=0;i<m;i++)s+=i<G.opt?'🟦':'🟧';return s}
 function showResult(){
+  odaDugme(false);
   var m=G.chain.length-1,win=!G.gave,extra=m-G.opt;
   $('rEyebrow').textContent=(G.mode==='daily'?'Günlük · '+dateLabel(TODAY):G.mode==='free'?'Serbest oyun':'Meydan okuma');
   $('rTitle').textContent=win?rating(extra):'Çözüm gösterildi';
   var w=$('rWords');w.innerHTML='';w.style.setProperty('--n',G.start.length);w.appendChild(wordTiles(G.start,'',0));var ar=el('span','arrow','→');ar.style.setProperty('--n',0);w.appendChild(ar);w.appendChild(wordTiles(G.target,'tg',0));
-  $('rBest').textContent=plural(G.opt);$('rMine').textContent=win?plural(m):'—';
+  $('rMine').previousElementSibling.textContent='Sen';$('rBest').textContent=plural(G.opt);$('rMine').textContent=win?plural(m):'—';
   var c=$('rChain');c.innerHTML='';
   G.chain.forEach(function(x,i){if(i)c.appendChild(el('span','','→'));c.appendChild(el('span','w'+(i===0?' s':i===G.chain.length-1?' e':''),x))});
   $('rSquares').textContent=win?squares():'';
@@ -276,14 +278,45 @@ function freePlay(){
   var p=PUZ[i].slice();if(Math.random()<.5)p.reverse();startGame('free',p);
 }
 
+/* ---- uzaktan yarış ---- */
+// Herkese aynı iki kelime gelir, hedefe ilk varan turu alır. Sırayı odayı kuranın cihazı belirler.
+var OD={no:0,skor:{},yer:{},gec:{},p:null,son:null};
+var oda=new Oda({on:'kelime',max:8,isim:'Kelime Zinciri',baslik:'Arkadaşınla yarış',acik:'Odayı kur, linki gönder. Aynı iki kelime gelir, hedefe ilk varan kazanır.',davet:'Aynı iki kelimeyle yarışacaksınız. Adını yaz, gir.',basla:'Yarışı başlat',
+  renk:{zemin:'#FFF9EE',yazi:'#1F1A17',ana:'#D8402A',anay:'#fff',alan:'#EADFCB',perde:'rgba(31,26,23,.6)',kose:'10px',font:"'Instrument Sans',system-ui,sans-serif",bas:"italic 800 30px/1.1 'Fraunces',Georgia,serif"}});
+function odaDugme(on){['btnShare','btnCard'].forEach(function(x){$(x).hidden=on});var b=$('btnAgain');b.disabled=on&&!oda.ev;b.textContent=on?(oda.ev?'Sıradaki kelimeler':'Sıradaki tur bekleniyor'):'Yeni serbest zincir'}
+function uzak(w){var p=solve(w,G.target);return p?p.length-1:null}
+function yarisCiz(){var e=$('yaris');e.innerHTML='';oda.O.forEach(function(o){var y=OD.yer[o.id]||[0,G.opt],d=el('span','yr'+(o.id===oda.ben?' ben':'')+(o.var?'':' yok'));d.appendChild(el('b','',o.id===oda.ben?'Sen':o.ad));d.appendChild(el('i','',OD.gec[o.id]?'geçti':y[1]===0?'vardı':y[1]==null?'çıkmazda':y[1]+' adım kaldı'));e.appendChild(d)})}
+function odaTurKur(){var L=PUZ.filter(function(p){var n=solve(p[0],p[1]).length-1;return n>=3&&n<=5}),p;do{p=L[Math.floor(Math.random()*L.length)].slice()}while(OD.p&&OD.p.slice().sort().join()===p.slice().sort().join());if(Math.random()<.5)p.reverse();oda.oyun(1);var v={no:OD.no+1,p:p,skor:OD.skor};oda.yolla('tur',v);odaTur(v)}
+function odaTur(v){OD.no=v.no;OD.p=v.p;OD.skor=v.skor;OD.yer={};OD.gec={};OD.son=null;oda.pencereKapat();startGame('oda',v.p);yarisCiz();setMsg('Hedefe ilk sen var.','')}
+function bildir(t,m,f){if(oda.ev)f(m,'h');else oda.yolla(t,m)}
+function odaAdim(){if(G.mode!=='oda')return;bildir('yer',{no:OD.no,y:[G.chain.length-1,uzak(last())]},odaYer)}
+function odaYay(){if(oda.ev)oda.yolla('durum',{no:OD.no,yer:OD.yer,gec:OD.gec});yarisCiz()}
+function odaYer(m,id){if(m.no!==OD.no||OD.son)return;OD.yer[id]=m.y;odaYay()}
+function odaGec(){$('btnGive').disabled=true;bildir('gec',{no:OD.no},odaGecti);setMsg('Herkes geçince yeni kelimeler gelir. Bu arada oynamaya devam edebilirsin.','')}
+function odaGecti(m,id){if(m.no!==OD.no||OD.son)return;OD.gec[id]=1;odaYay();gecBak()}
+function gecBak(){if(oda.ev&&!OD.son&&G&&G.mode==='oda'&&oda.varlar.every(function(o){return OD.gec[o.id]}))odaBitir(null,G.path)}
+function odaVardi(){setMsg('Vardın!','good');bildir('vardi',{no:OD.no,z:G.chain},odaVaran)}
+function odaVaran(m,id){if(m.no!==OD.no||OD.son)return;var z=m.z;if(!Array.isArray(z)||z[0]!==OD.p[0]||z[z.length-1]!==OD.p[1]||!z.every(function(w,i){return SET.has(w)&&(!i||neighbors(z[i-1]).indexOf(w)>=0)}))return;odaBitir(id,z)}
+function odaBitir(id,z){if(id)OD.skor[id]=(OD.skor[id]||0)+1;OD.son={no:OD.no,p:OD.p,id:id,ad:id?(oda.kisi(id)||{}).ad:'',z:z,skor:OD.skor};oda.yolla('sonuc',OD.son);odaSonuc(OD.son)}
+function odaSonuc(v){var benim=v.id===oda.ben;OD.no=v.no;OD.p=v.p;OD.skor=v.skor;OD.son=v;oda.pencereKapat();clearTimeout(revT);var opt=solve(v.p[0],v.p[1]);G={mode:'oda',start:v.p[0],target:v.p[1],path:opt,opt:opt.length-1,chain:v.z,hints:0,done:true,gave:true};showResult();
+  $('rEyebrow').textContent='Yarış · '+v.no+'. tur';$('rTitle').textContent=!v.id?'Bu tur geçildi':benim?'Kazandın!':v.ad+' kazandı';$('rMine').textContent=v.id?plural(v.z.length-1):'—';$('rMine').previousElementSibling.textContent=v.id?(benim?'Sen':v.ad):'Kazanan';
+  $('rMeta').textContent=oda.O.map(function(o){return (o.id===oda.ben?'Sen':o.ad)+' '+(v.skor[o.id]||0)}).join(' · ');$('nextIn').textContent='';odaDugme(true);if(benim)confetti(110)}
+oda.dinle('basla',function(){OD.no=0;OD.skor={};OD.son=null;odaTurKur()}).dinle('tur',odaTur).dinle('yer',odaYer).dinle('gec',odaGecti).dinle('vardi',odaVaran).dinle('sonuc',odaSonuc)
+  .dinle('durum',function(v){if(v.no!==OD.no||!G||G.mode!=='oda')return;OD.yer=v.yer;OD.gec=v.gec;if(!G.done||view==='game')yarisCiz()})
+  .dinle('liste',function(){if(G&&G.mode==='oda'&&view==='game')yarisCiz()}).dinle('cikti',function(id,o,tam){oda.bildir(o.ad+(tam?' çıktı':' koptu, dönebilir'));gecBak()})
+  .dinle('katil',function(id){if(oda.oyunda&&!OD.son)oda.yolla('tur',{no:OD.no,p:OD.p,skor:OD.skor},id)})
+  .dinle('geri',function(id){if(!oda.oyunda)return;if(OD.son)oda.yolla('sonuc',OD.son,id);else oda.yolla('sur',{no:OD.no,p:OD.p,skor:OD.skor},id)}).dinle('sur',function(v){if(!G||G.mode!=='oda'||v.no!==OD.no)odaTur(v);else if(G.done)odaVardi()})
+  .dinle('bitti',function(n){if(G&&G.mode==='oda'){renderHome();show('home')}oda.bildir(n==='ev'?'Odayı kuran çıktı':'Bağlantı kurulamadı',4000)});
+$('btnOda').onclick=function(){oda.pencere()};
+
 /* ---- olaylar ---- */
 function openDaily(){startGame('daily',puzzleFor(TODAY))}
 $('btnStart').onclick=openDaily;
 $('btnFree').onclick=freePlay;
-$('btnBack').onclick=function(){if(G&&G.mode==='daily')persist();renderHome();show('home')};
-$('brand').onclick=function(e){e.preventDefault();renderHome();show('home')};
-$('btnHome').onclick=function(){renderHome();show('home')};
-$('btnAgain').onclick=freePlay;
+$('btnBack').onclick=function(){if(oda.kod)oda.kapat();if(G&&G.mode==='daily')persist();renderHome();show('home')};
+$('brand').onclick=function(e){e.preventDefault();if(oda.kod)oda.kapat();renderHome();show('home')};
+$('btnHome').onclick=function(){if(oda.kod)oda.kapat();renderHome();show('home')};
+$('btnAgain').onclick=function(){if(G&&G.mode==='oda'&&oda.kod){if(oda.ev)odaTurKur();return}freePlay()};
 $('btnShare').onclick=doShare;
 $('btnCard').onclick=saveCard;
 $('btnHint').onclick=hint;$('btnUndo').onclick=undo;$('btnGive').onclick=giveUp;
@@ -318,5 +351,6 @@ document.addEventListener('keydown',function(e){
 })();
 
 /* başlangıç */
-renderHome();show('home');
+renderHome();show('home');if(Oda.link())oda.pencere(Oda.link());
+window.G={ready:true,oda:oda,OD:OD,solve:solve,yaz:typeLetter,sec:function(i){sel=i},get g(){return G}};
 })();

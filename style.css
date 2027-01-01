@@ -184,3 +184,6 @@ button.t{cursor:pointer}
 }
 
 .brand-img{width:30px;height:30px;border-radius:9px;flex:0 0 auto;display:block}
+
+/* uzaktan yarış şeridi */
+.yaris{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.yaris[hidden]{display:none}.yr{display:flex;gap:7px;align-items:baseline;padding:5px 10px;background:var(--paper2);border-radius:4px;font-size:15px}.yr i{font-style:normal;color:var(--ink2)}.yr.ben{background:var(--mus-l)}.yr.yok{opacity:.5}
